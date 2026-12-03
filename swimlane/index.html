@@ -202,6 +202,17 @@ body {
     opacity: 0; transition: opacity .15s;
 }
 .hdr-role:hover .role-tools { opacity: 1; }
+/* 工种列拖拽换序：整表头可抓，拖动中半透明 + 插入位蓝线 */
+.hdr-role { cursor: grab; }
+.hdr-role.dragging-col { opacity: .55; cursor: grabbing; }
+.hdr-role:active { cursor: grabbing; }
+.hdr-role.drop-target-col { outline: 2px dashed #ffffff; outline-offset: -5px; }
+.col-drop-line {
+    position: absolute; top: 0; bottom: 0; width: 3px;
+    background: var(--primary); border-radius: 2px;
+    opacity: .9; z-index: 9; display: none; pointer-events: none;
+}
+body.col-dragging .hdr-role { user-select: none; }
 .hdr-phase {
     position: absolute; left: 0;
     width: 42px;
@@ -692,6 +703,8 @@ let editingNote = null;       // 正在编辑的注意事项格 {phase, role, su
 let drag = null;              // 步骤拖动
 let noteDrag = null;          // 说明格拖动 {el, fromKey, moved, startX, startY, toKey}
 let connect = null;           // 连线绘制 {fromId, dir}
+let colDrag = null;           // 工种列拖动 {el, roleId, moved, startX, toIdx}
+let colDropLine = null;       // 列拖拽插入指示线 DOM（colDropLineEl 惰性创建）
 
 /* 行列几何：随表头字数自适应 */
 const ro = [];                // 工种列偏移 {x, w}
@@ -1941,6 +1954,14 @@ $('#edgeInput').addEventListener('keydown', e => { if (e.key === 'Enter') { e.pr
 
 /* ══════════════════════ 画布事件（委托） ══════════════════════ */
 const canvas = $('#canvas');
+function colDropLineEl() {   // 列拖拽插入指示线（惰性创建，挂在画布上层）
+    if (!colDropLine) {
+        colDropLine = document.createElement('div');
+        colDropLine.className = 'col-drop-line';
+        canvas.appendChild(colDropLine);
+    }
+    return colDropLine;
+}
 
 (function applyTheme() {
     const dark = document.documentElement.getAttribute('data-theme') === 'dark';
@@ -2111,7 +2132,19 @@ function captureSvg(bw, bh) {
 }
 
 /* ── 打印 / PDF：按画布实际尺寸单页（不固定 A4，链接保留可点） ── */
-$('#btnPrint').addEventListener('click', () => { buildPrintArea(); setTimeout(() => window.print(), 50); });
+// 打印期间临时改页签标题 → 浏览器打印对话框「另存为 PDF」默认文件名=[日期]_[泳道图标题]_泳道图
+const SITE_TITLE = $('title') ? $('title').textContent : '泳道图';
+function setPrintTitle() {
+    document.title = dateStamp() + '_' + safeTitle() + '_泳道图';
+}
+function restorePrintTitle() {
+    document.title = SITE_TITLE;
+}
+$('#btnPrint').addEventListener('click', () => {
+    setPrintTitle();
+    buildPrintArea();
+    setTimeout(() => window.print(), 50);
+});
 // 动态页尺寸：@page 取画布实际宽高（96dpi → 1:1 物理尺寸，margin 0），页面恰好等于画布，无缩放无分页
 function setPageSize(w, h) {
     let s = document.getElementById('pageSizeCss');
@@ -2149,10 +2182,11 @@ function buildPrintArea() {
     page.appendChild(src);
     pa.appendChild(page);
 }
-window.addEventListener('beforeprint', () => buildPrintArea());
+window.addEventListener('beforeprint', () => { setPrintTitle(); buildPrintArea(); });
 window.addEventListener('afterprint', () => {
     const pa = $('#printArea'); if (pa) pa.innerHTML = '';
     const ps = document.getElementById('pageSizeCss'); if (ps) ps.remove();
+    restorePrintTitle();
 });
 
 /* ── Excel 步骤明细（xlsx-js-style CDN，微软雅黑 10pt；含单链接节点放可点超链接） ── */
@@ -2489,6 +2523,11 @@ canvas.addEventListener('pointerdown', e => {
         noteDrag = { el: noteEl, fromKey: noteEl.dataset.note, moved: false, startX: e.clientX, startY: e.clientY, toKey: null };
         return;
     }
+    const roleHdr = e.target.closest('.hdr-role');
+    if (roleHdr && !e.target.closest('.hdr-tool')) {   // 整表头可抓（改色/删除按钮除外）；单击留在 contenteditable 编辑
+        colDrag = { el: roleHdr, roleId: roleHdr.dataset.role, moved: false, startX: e.clientX, startY: e.clientY, toIdx: null, fromIdx: roleIndex(roleHdr.dataset.role) };
+        return;
+    }
     if (!stepEl) return;
     if (e.target.closest('a')) return;
     const s = stepById(stepEl.dataset.id);
@@ -2517,6 +2556,37 @@ document.addEventListener('pointermove', e => {
         const path = $('#connectLayer path');
         path.setAttribute('d', 'M' + sp[0] + ',' + sp[1] + ' L' + end[0] + ',' + sp[1] + ' L' + end[0] + ',' + end[1]);
         $$('.step').forEach(el => el.classList.toggle('conn-target', !!ht && el.dataset.id === ht.dataset.id));
+        return;
+    }
+    // 工种列拖拽换序：移动超过阈值后才进入拖拽（单击保留给名字编辑）
+    if (colDrag) {
+        const c = colDrag;
+        if (!c.moved && (Math.abs(e.clientX - c.startX) + Math.abs(e.clientY - c.startY) > 4)) {
+            c.moved = true;
+            const sel = document.getSelection();
+            if (sel && sel.removeAllRanges) sel.removeAllRanges();   // 拖表头换列，不留下名字选中残留
+            c.el.classList.add('dragging-col');
+            document.body.classList.add('col-dragging');
+            const nameEl = c.el.querySelector('.role-name');
+            if (nameEl && document.activeElement === nameEl) nameEl.blur();   // contenteditable 聚焦时先失焦避免误编辑
+        }
+        if (c.moved) {
+            const cv = cavPoint(e);
+            // 依指针横坐标算出目标插入位：落在某列左半 → 插到它前面，右半 → 插到它后面
+            let toIdx = ro.length;
+            for (let i = 0; i < ro.length; i++) {
+                const r1 = ro[i].x + ro[i].w;
+                if (cv.x < ro[i].x + ro[i].w / 2) { toIdx = i; break; }
+                if (cv.x < r1) { toIdx = i + 1; break; }
+            }
+            c.toIdx = toIdx;
+            // 指示线定位在目标边界；目标列描边高亮
+            const line = colDropLineEl();
+            line.style.display = 'block';
+            line.style.left = (toIdx >= ro.length ? ro[ro.length - 1].x + ro[ro.length - 1].w : ro[toIdx].x) + 'px';
+            $$('.hdr-role').forEach(el => el.classList.toggle('drop-target-col',
+                toIdx < doc.roles.length && el.dataset.role === doc.roles[toIdx].id));
+        }
         return;
     }
     if (noteDrag) {
@@ -2575,6 +2645,23 @@ document.addEventListener('pointerup', e => {
             if (ht) createEdge(c.fromId, ht.dataset.id, c.dir, portDirNear(cavPoint(e), stepRect(stepById(ht.dataset.id))));
         }
         // 单击未拖动：仅点亮了源口，保持待选状态，等第二次点击完成连线
+        return;
+    }
+    if (colDrag) {
+        const c = colDrag;
+        colDrag = null;
+        document.body.classList.remove('col-dragging');
+        $$('.hdr-role').forEach(el => el.classList.remove('dragging-col', 'drop-target-col'));
+        if (colDropLine) colDropLine.style.display = 'none';
+        if (!c.moved || c.toIdx == null) return;   // 单击（未拖）回落到名字编辑，不换序
+        const fromIdx = c.fromIdx, toIdx = c.toIdx;
+        if (toIdx === fromIdx || toIdx === fromIdx + 1) return;   // 原位（含自己右侧边界）不换
+        const [moved] = doc.roles.splice(fromIdx, 1);
+        const ins = toIdx > fromIdx ? toIdx - 1 : toIdx;   // 移除后前面少一位
+        doc.roles.splice(ins, 0, moved);
+        renderAll();
+        save();
+        $('#canvas').focus();
         return;
     }
     if (noteDrag) {
@@ -2661,13 +2748,26 @@ canvas.addEventListener('keydown', e => {
         document.body.classList.remove('note-dragging');
         $$('.note').forEach(el => el.classList.remove('dragging-note', 'drop-target'));
     }
+    if (e.key === 'Escape' && colDrag) {
+        e.preventDefault();
+        colDrag = null;
+        document.body.classList.remove('col-dragging');
+        $$('.hdr-role').forEach(el => el.classList.remove('dragging-col', 'drop-target-col'));
+        if (colDropLine) colDropLine.style.display = 'none';
+    }
 }, true);
-// 指针被系统取消（如拖出窗口/触控中断）时同样复位说明格拖动
+// 指针被系统取消（如拖出窗口/触控中断）时同样复位说明格/工种列拖动
 document.addEventListener('pointercancel', () => {
     if (noteDrag) {
         noteDrag = null;
         document.body.classList.remove('note-dragging');
         $$('.note').forEach(el => el.classList.remove('dragging-note', 'drop-target'));
+    }
+    if (colDrag) {
+        colDrag = null;
+        document.body.classList.remove('col-dragging');
+        $$('.hdr-role').forEach(el => el.classList.remove('dragging-col', 'drop-target-col'));
+        if (colDropLine) colDropLine.style.display = 'none';
     }
 });
 
