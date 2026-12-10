@@ -1,0 +1,706 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- 主题防闪烁（规范 3.2）：必须在任何样式之前执行 -->
+<script>
+(function () {
+    try {
+        var t = localStorage.getItem('ui-theme');
+        if (t !== 'light' && t !== 'dark') {
+            t = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        }
+        document.documentElement.setAttribute('data-theme', t);
+    } catch (e) {}
+})();
+</script>
+<title>📘 文件夹图片预览清单</title>
+<style>
+  /* 设计 Token（规范 2.1/2.3 全站统一） */
+  :root {
+    /* 页面底色 + 背景渐变（工具 2.3 淡蓝紫渐变） */
+    --bg: #eef0fb;
+    --bg1: rgba(0, 113, 227, .145);
+    --bg2: rgba(122, 92, 255, .125);
+    --bg3: rgba(255, 154, 186, .105);
+    --bgbase1: #e7ecfb; --bgbase2: #eee9fc; --bgbase3: #f6ecf2;
+    --page-bg-image:
+      radial-gradient(900px 520px at 10% -10%, var(--bg1), transparent 60%),
+      radial-gradient(760px 480px at 90% 0%, var(--bg2), transparent 60%),
+      radial-gradient(840px 560px at 50% 108%, var(--bg3), transparent 60%),
+      linear-gradient(165deg, var(--bgbase1) 0%, var(--bgbase2) 55%, var(--bgbase3) 100%);
+    /* 文本 / 卡片 / 边框 */
+    --card-bg: #ffffff;
+    --text: #1d1d1f;
+    --text-secondary: #6e6e73;
+    --border: #e2e2e7;
+    /* 品牌与状态 */
+    --primary: #0071e3;
+    --primary-soft: #e8f2fe;
+    --focus-ring: rgba(0, 113, 227, .22);
+    --hover-bg: rgba(0, 0, 0, .045);
+    --success: #34a853;
+    --danger: #e53935;
+    --log-info: #0071e3; --log-success: #1a7f37; --log-error: #d93025; --log-warn: #9a6700;
+    /* 组件 token（按钮 8.5 / 面板 8.3） */
+    --btn-bg: #0071e3; --btn-fg: #ffffff;
+    --btn2-bg: #e5e5ea; --btn2-fg: #1d1d1f;
+    --btn-shadow: 0 1px 2px rgba(0, 0, 0, .14), 0 3px 10px -1px rgba(13, 25, 60, .16);
+    --btn-shadow-hover: 0 1px 2px rgba(0, 0, 0, .18), 0 5px 16px -1px rgba(13, 25, 60, .26);
+    --panel-shadow: 0 1px 2px rgba(0, 0, 0, .05), 0 10px 30px -12px rgba(20, 40, 80, .14);
+    --input-bg: rgba(255, 255, 255, .85);
+  }
+  [data-theme="dark"] {
+    --bg: #0f1016;
+    --bg1: rgba(80, 140, 255, .13);
+    --bg2: rgba(139, 124, 255, .10);
+    --bg3: rgba(255, 140, 180, .06);
+    --bgbase1: #12131f; --bgbase2: #0f0f1a; --bgbase3: #150f1b;
+    --card-bg: #1a1b22;
+    --text: #ededf1;
+    --text-secondary: #9a9ba5;
+    --border: #2a2b33;
+    --primary: #5ea2f5;
+    --primary-soft: rgba(94, 162, 245, .16);
+    --focus-ring: rgba(94, 162, 245, .30);
+    --hover-bg: rgba(255, 255, 255, .06);
+    --success: #4caf7d; --danger: #f0716a;
+    --log-info: #4fc3f7; --log-success: #81c784; --log-error: #ef5350; --log-warn: #ffb74d;
+    --btn-bg: #5ea2f5; --btn-fg: #1d1d1f;
+    --btn2-bg: rgba(229, 229, 234, .14); --btn2-fg: #ededf1;
+    --btn-shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 4px 14px -2px rgba(0, 0, 0, .5);
+    --btn-shadow-hover: 0 1px 3px rgba(0, 0, 0, .55), 0 6px 18px -2px rgba(0, 0, 0, .55);
+    --panel-shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 10px 30px -12px rgba(0, 0, 0, .55);
+    --input-bg: #14151c;
+  }
+
+  * { box-sizing: border-box; }
+  html { color-scheme: light; }
+  html[data-theme="dark"] { color-scheme: dark; }
+  body {
+    margin: 0; padding: 28px 24px 44px;
+    background-color: var(--bg);
+    background-image: var(--page-bg-image);
+    background-attachment: fixed;
+    color: var(--text);
+    font: 14px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", "微软雅黑", sans-serif;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; }
+
+  /* 头部（规范 8.1/8.4）：图标左 + 标题右两行、主题切换钮 */
+  .hd { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
+  .ico { font-size: 34px; line-height: 1; flex-shrink: 0; }
+  .hdtext { flex: 1; min-width: 0; }
+  .hdtext h1 { font-size: 20px; font-weight: 600; letter-spacing: -0.3px; margin: 0; }
+  #theme-toggle {
+    width: 38px; height: 38px; flex-shrink: 0; font-size: 16px; cursor: pointer;
+    border: 1px solid var(--border); border-radius: 50%;
+    background: var(--input-bg); color: var(--text);
+    transition: transform .15s, box-shadow .15s;
+  }
+  #theme-toggle:hover { transform: scale(1.08); box-shadow: 0 0 0 3px var(--focus-ring); }
+  .subtitle { color: var(--text-secondary); font-size: 13px; line-height: 1.55; margin: 0 0 14px; }
+
+  /* 分栏（布局不变） */
+  .cols { display: flex; gap: 16px; align-items: flex-start; }
+  .col-left { width: 360px; flex-shrink: 0; }
+  .col-right { flex: 1; min-width: 0; }
+  @media (max-width: 820px) {
+    .cols { flex-direction: column; }
+    .col-left { width: 100%; }
+  }
+
+  /* 左列按钮对齐（原有布局）：来源按钮纵向通栏；生成/清空等宽并排 */
+  .col-left .row { align-items: center; }
+  .col-left .btn { white-space: nowrap; }
+  .col-left #pickDir, .col-left #pickFiles { flex: 1 1 100%; }
+  .col-left #gen, .col-left #clear { flex: 1; }
+  .col-left #srcHint, .col-left #outHint { width: 100%; }
+
+  /* 卡片：无描边，双层柔影（8.3） */
+  .card {
+    background: var(--card-bg); border: none;
+    border-radius: 14px; padding: 18px 20px; margin-bottom: 14px;
+    box-shadow: var(--panel-shadow);
+  }
+  .row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 6px 0; }
+  .row + .row { border-top: 1px dashed var(--border); }
+  .lbl { width: 96px; font-size: 13px; font-weight: 500; color: var(--text-secondary); flex-shrink: 0; }
+
+  /* 按钮：主蓝 / 次灰、无描边、双层投影（8.5），纯文本 */
+  .btn {
+    font: inherit; font-size: 13px; font-weight: 500;
+    background: var(--btn2-bg); color: var(--btn2-fg);
+    border: none; border-radius: 10px; padding: 8px 16px; cursor: pointer;
+    box-shadow: var(--btn-shadow);
+    transition: box-shadow .15s, filter .15s;
+  }
+  .btn:hover { box-shadow: var(--btn-shadow-hover); }
+  .btn:active { filter: brightness(.96); }
+  .btn.primary { background: var(--btn-bg); color: var(--btn-fg); font-size: 14px; }
+  .btn:disabled { opacity: .5; cursor: not-allowed; box-shadow: none; }
+
+  /* 输入框：macOS 风聚焦光圈（8.6） */
+  input[type=number] {
+    width: 76px; padding: 8px 10px; font: inherit; color: var(--text);
+    border: 1px solid var(--border); border-radius: 12px;
+    background: var(--input-bg); caret-color: var(--primary);
+    transition: box-shadow .15s, border-color .15s;
+  }
+  input[type=number]:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--focus-ring); }
+  .cb { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; white-space: nowrap; color: var(--text); }
+  .cb input { accent-color: var(--primary); }
+  .hint { color: var(--text-secondary); font-size: 12px; }
+
+  /* 拖放区 */
+  .drop {
+    border: 2px dashed var(--border); border-radius: 14px; padding: 22px 16px;
+    text-align: center; color: var(--text-secondary); margin-bottom: 14px; cursor: pointer;
+    background: var(--card-bg); box-shadow: var(--panel-shadow); transition: .15s;
+  }
+  .drop.drag { border-color: var(--primary); background: var(--primary-soft); color: var(--primary); }
+  #warning {
+    display: none; background: rgba(154, 103, 0, .08);
+    border: 1px solid rgba(154, 103, 0, .25); color: var(--log-warn);
+    border-radius: 10px; padding: 8px 12px; margin-bottom: 14px;
+  }
+
+  /* 预览表 */
+  table { border-collapse: collapse; width: 100%; font-size: 13px; color: var(--text); }
+  th, td { border: 1px solid var(--border); padding: 6px 10px; text-align: left; }
+  th { background: var(--primary-soft); font-weight: 600; }
+  td.num { text-align: center; width: 56px; color: var(--text-secondary); }
+  td.skip { color: var(--log-warn); }
+  th.col-img { width: 96px; text-align: center; }
+  td.img { text-align: center; width: 96px; }
+  td.img img {
+    height: 54px; max-width: 92px; object-fit: contain;
+    cursor: zoom-in; border-radius: 6px; background: var(--hover-bg); vertical-align: middle;
+  }
+  #busy { display: none; color: var(--primary); }
+
+  /* 表格行拖拽换序 */
+  tbody tr { cursor: grab; }
+  tbody tr.dragging { opacity: .45; cursor: grabbing; }
+  tbody tr.drag-before td { box-shadow: inset 3px 0 0 var(--primary); }
+  tbody tr.drag-after td { box-shadow: inset -3px 0 0 var(--primary); }
+
+  .footer { color: var(--text-secondary); font-size: 12px; text-align: center; margin-top: 14px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hd">
+    <span class="ico">📘</span>
+    <div class="hdtext"><h1>文件夹图片预览清单</h1></div>
+    <button id="theme-toggle" title="切换明暗主题" aria-label="切换明暗主题"></button>
+  </div>
+  <p class="subtitle">拖入或选择图片文件夹，自动生成 Excel 三列清单：序号 / 文件名 / 预览图（按文件名 a-z 排序）。纯网页生成，不上传。拖图片时可直接拖到页面任意位置；文件对话框里按住 Ctrl / Shift 可多选。</p>
+
+  <div class="cols">
+
+    <!-- 左列：操作区 -->
+    <div class="col-left">
+      <div class="drop" id="drop">
+        把 <b>图片文件夹</b> 或 <b>多张图片</b> 拖到<b>页面任意位置</b>即可加入（文件夹拖入需 Chrome/Edge；Firefox 请用「选择文件夹」）
+      </div>
+
+      <div class="card">
+        <div class="row">
+          <span class="lbl">图片来源</span>
+          <button id="pickDir" class="btn">选择文件夹</button>
+          <button id="pickFiles" class="btn" title="按住 Ctrl/Shift 可一次选多张">添加图片文件</button>
+          <span class="hint" id="srcHint"></span>
+          <input type="file" id="fileInput" multiple accept="image/*" hidden>
+          <input type="file" id="dirInput" webkitdirectory hidden>
+        </div>
+        <div class="row">
+          <span class="lbl">预览图高度</span>
+          <input type="number" id="height" value="100" min="1" max="500">
+          <label class="cb"><input type="checkbox" id="showExt"> 显示文件后缀</label>
+        </div>
+        <div class="row">
+          <span class="lbl">生成</span>
+          <button id="gen" class="btn primary">生成 Excel</button>
+          <button id="clear" class="btn">清空</button>
+          <span class="hint" id="outHint"></span>
+        </div>
+      </div>
+
+      <div id="warning"></div>
+    </div>
+
+    <!-- 右列：预览区 -->
+    <div class="col-right">
+      <div class="card">
+        <div class="row" style="border:none">
+          <span style="font-weight:600">预览 <span id="count">0</span> 张 · 拖动行可换序 · 点击预览图放大</span>
+          <span id="busy">⏳ 读取图片尺寸中…</span>
+        </div>
+        <table>
+          <thead><tr><th>序号</th><th>文件名</th><th class="col-img">预览图</th></tr></thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="footer">离线可用：同目录放 exceljs.min.js；缺失时尝试联网加载 CDN（仅首次）。下载重名时浏览器自动追加 (1)。</div>
+</div>
+
+<script src="./exceljs.min.js" onerror="window.__xlErr = 1"></script>
+<script>
+"use strict";
+
+// ── 状态 ──────────────────────────────────────────────
+const IMAGE_EXT = ["png", "jpg", "jpeg", "bmp", "gif", "webp", "tif", "tiff"];
+// 可嵌入 xlsx 的格式：webp/tif 浏览器能预览但 exceljs 嵌不了，会自动跳过并提示
+const XL_EXT = { png: "png", jpg: "jpeg", jpeg: "jpeg", gif: "gif", bmp: "bmp" };
+const EMU = 9525;            // 1px @96dpi
+const PAD = 5;               // Excel 列宽像素偏移常数
+const CELL_FONT = "微软雅黑";
+const MAX_NAME_COL_CHARS = 70;
+const TEXT_LINE_HEIGHT_PT = 15;
+
+let entries = [];            // {fullName, objUrl, w, h, skip}
+let folderName = "图片";
+
+const Q = (id) => document.getElementById(id);
+const dropEl = Q("drop"), tbody = Q("tbody"),
+      showExtEl = Q("showExt"), countEl = Q("count"), warnEl = Q("warning"),
+      busyEl = Q("busy");
+
+// ── 工具函数 ──────────────────────────────────────────
+const extOf = (n) => n.includes(".") ? n.split(".").pop().toLowerCase() : "";
+const isImage = (n) => IMAGE_EXT.includes(extOf(n));
+const stemOf = (n) => n.includes(".") ? n.slice(0, n.lastIndexOf(".")) : n;
+const displayName = (n) => showExtEl.checked ? n : stemOf(n);
+
+function naturalTok(s) {
+  return (s.match(/\d+|\D+/g) || []).map(t => /^\d+$/.test(t) ? parseInt(t, 10) : t.toLowerCase());
+}
+function cmpNat(a, b) { // 复刻 Python natural_key：img2 在 img10 前，忽略大小写
+  const x = naturalTok(a), y = naturalTok(b);
+  const n = Math.min(x.length, y.length);
+  for (let i = 0; i < n; i++) {
+    if (x[i] < y[i]) return -1;
+    if (x[i] > y[i]) return 1;
+  }
+  return x.length - y.length;
+}
+function weightedLen(s) {
+  let w = 0;
+  for (const ch of s) {
+    const o = ch.codePointAt(0);
+    w += ((o >= 0x4E00 && o <= 0x9FFF) || (o >= 0x3400 && o <= 0x4DBF) || (o >= 0x3000 && o <= 0x303F)) ? 2 : 1;
+  }
+  return w;
+}
+function mdwFor() {
+  // 微软雅黑 10pt → 13.33px，canvas 实测 0-9 数字最大宽度（同 Python get_mdw_for_font）
+  const ctx = document.createElement("canvas").getContext("2d");
+  ctx.font = (10 * 4 / 3) + 'px "Microsoft YaHei","微软雅黑","Segoe UI",sans-serif';
+  let m = 0;
+  for (const d of "0123456789") m = Math.max(m, ctx.measureText(d).width);
+  return m || 7;
+}
+function safeName(s) { return (s || "图片").replace(/[<>:"/\\|?*]/g, "_").trim() || "图片"; }
+function pad2(n) { return String(n).padStart(2, "0"); }
+function ymd() { const d = new Date(); return d.getFullYear() + pad2(d.getMonth() + 1) + pad2(d.getDate()); }
+
+function log(msg) {                    // 日志面板已移除：细节进 console，关键错误仍弹窗可见
+  if (msg && String(msg).startsWith("❌")) alert("❌" + String(msg).slice(1));
+  console.debug(msg);
+}
+function setWarn(msgs) {
+  if (msgs.length) { warnEl.style.display = "block"; warnEl.textContent = msgs.join("\n"); }
+  else warnEl.style.display = "none";
+}
+
+// ── 图片读取 ──────────────────────────────────────────
+function loadDims(e) { // 缓存 objectURL + 解码真实尺寸；失败标 skip
+  return new Promise(res => {
+    if (e.w !== undefined) return res();
+    const fP = e.file();
+    fP.then(f => {
+      const url = URL.createObjectURL(f);
+      e.objUrl = url;
+      const img = new Image();
+      img.onload = () => { e.w = img.naturalWidth; e.h = img.naturalHeight; e.skip = false; res(); };
+      img.onerror = () => { e.skip = true; e.w = 0; e.h = 0; res(); };
+      img.src = url;
+    });
+  });
+}
+
+async function addFiles(fileList, source) {
+  let added = 0;
+  for (const f of fileList) {
+    if (!isImage(f.name)) continue;
+    if (entries.some(x => x.fullName === f.name)) continue;
+    entries.push({ fullName: f.name, file: () => Promise.resolve(f) });
+    added++;
+  }
+  if (added) {
+    entries.sort((a, b) => cmpNat(a.fullName, b.fullName));
+    log("📥 已添加 " + added + " 张：" + (source || "多选文件"));
+    await prepareAll();
+  } else {
+    log("⚠️ 没有可添加的图片（支持 " + IMAGE_EXT.map(e=>"."+e).join(" ") + "）");
+  }
+  render();
+}
+
+async function addDirHandle(dir) {
+  let added = 0;
+  folderName = dir.name || "图片";
+  for await (const [name, h] of dir.entries()) {
+    if (h.kind !== "file" || !isImage(name)) continue;
+    if (entries.some(x => x.fullName === name)) continue;
+    entries.push({ fullName: name, file: () => h.getFile() });
+    added++;
+  }
+  if (added) {
+    entries.sort((a, b) => cmpNat(a.fullName, b.fullName));
+    log("📥 已读取文件夹「" + folderName + "」：共 " + added + " 张图片");
+    await prepareAll();
+  } else {
+    log("⚠️ 该文件夹下没有顶层图片文件");
+  }
+  render();
+}
+
+async function prepareAll() {
+  busyEl.style.display = "inline";
+  await Promise.all(entries.map(loadDims));
+  busyEl.style.display = "none";
+}
+
+// ── 渲染 ──────────────────────────────────────────────
+function render() {
+  tbody.innerHTML = "";
+  entries.forEach((e, i) => {
+    const disp = displayName(e.fullName);
+    const tr = document.createElement("tr");
+    tr.draggable = true; tr.dataset.idx = i;   // 可拖动换序
+    const td1 = document.createElement("td"); td1.className = "num"; td1.textContent = i + 1;
+    const td2 = document.createElement("td"); td2.textContent = disp;
+    if (e.skip) { td2.textContent += "（无法解码）"; td2.className = "skip"; }
+    const td3 = document.createElement("td"); td3.className = "img";
+    if (e.objUrl) {
+      const img = document.createElement("img");
+      img.loading = "lazy";
+      img.src = e.objUrl; img.title = e.fullName; img.alt = disp;
+      img.onclick = () => window.open(e.objUrl, "_blank");
+      td3.appendChild(img);
+    }
+    tr.append(td1, td2, td3); tbody.appendChild(tr);
+  });
+  countEl.textContent = entries.length;
+
+  // 不显示后缀时的同名主名碰撞提示
+  const msgs = [];
+  if (!showExtEl.checked && entries.length) {
+    const seen = {};
+    entries.forEach(e => { const k = stemOf(e.fullName); seen[k] = (seen[k] || 0) + 1; });
+    const dup = Object.keys(seen).filter(k => seen[k] > 1);
+    if (dup.length) msgs.push("⚠️ 存在同名主名：" + dup.join("、") + "，建议勾选「显示文件后缀」以区分");
+  }
+  const skipped = entries.filter(e => !XL_EXT[extOf(e.fullName)]);
+  if (skipped.length) msgs.push("⚠️ webp/tif 无法嵌入 Excel，生成时将自动跳过：" +
+    skipped.slice(0, 6).map(e => e.fullName).join("、") + (skipped.length > 6 ? " …" : ""));
+  setWarn(msgs);
+
+  Q("outHint").innerHTML = entries.length
+    ? "输出：<b>" + ymd() + "_" + safeName(folderName) + "_图片预览清单.xlsx</b>"
+    : "";
+  Q("gen").disabled = entries.length === 0;
+}
+
+// ── 表格行手动拖拽换序 ───────────────────────────────
+let dragFrom = -1;
+function clearDrag() {
+  dragFrom = -1;
+  tbody.querySelectorAll("tr").forEach(r => r.classList.remove("dragging", "drag-before", "drag-after"));
+}
+tbody.addEventListener("dragstart", (e) => {
+  const tr = e.target.closest("tr");
+  if (!tr) return;
+  dragFrom = +tr.dataset.idx;
+  e.dataTransfer.effectAllowed = "move";
+  try { e.dataTransfer.setData("text/plain", ""); } catch (_) { }
+  tr.classList.add("dragging");
+});
+tbody.addEventListener("dragover", (e) => {
+  if (dragFrom < 0) return;
+  e.preventDefault();                       // 允许放下
+  e.dataTransfer.dropEffect = "move";
+  tbody.querySelectorAll("tr").forEach(r => r.classList.remove("drag-before", "drag-after"));
+  const tr = e.target.closest("tr");
+  if (!tr) return;
+  const r = tr.getBoundingClientRect();
+  tr.classList.add((e.clientY - r.top) > r.height / 2 ? "drag-after" : "drag-before");  // 上/下半行提示
+});
+tbody.addEventListener("drop", (e) => {
+  e.preventDefault();
+  const tr = e.target.closest("tr");
+  if (!tr || dragFrom < 0) return;
+  const target = +tr.dataset.idx;
+  const before = tr.classList.contains("drag-before");
+  const [item] = entries.splice(dragFrom, 1);
+  let ins = target;
+  if (dragFrom < target) ins -= 1;          // 移除后目标下标前移
+  ins = before ? ins : ins + 1;             // 放下半行 → 目标行之后
+  entries.splice(Math.max(0, Math.min(ins, entries.length - 1)), 0, item);
+  clearDrag();
+  render();
+});
+tbody.addEventListener("dragend", clearDrag);
+
+// ── 拖拽 / 选目录 / 选文件 ────────────────────────────
+// 整页接管拖放：拖到页面任意位置都能加入图片，防止浏览器直接打开图片把页面顶掉
+document.addEventListener("dragover", (e) => e.preventDefault());
+document.addEventListener("drop", onDrop);
+// 虚线区本身只负责拖入时的视觉高亮
+["dragenter", "dragover"].forEach(ev => dropEl.addEventListener(ev, (e) => {
+  e.preventDefault(); dropEl.classList.add("drag");
+}));
+["dragleave", "drop"].forEach(ev => dropEl.addEventListener(ev, (e) => {
+  e.preventDefault(); dropEl.classList.remove("drag");   // 不拦截事件，交给 document 级 onDrop
+}));
+
+async function onDrop(e) {
+  e.preventDefault();
+  e.stopPropagation();
+  dropEl.classList.remove("drag");
+  const dt = e.dataTransfer;
+  if (!dt) return;
+  const items = dt.items ? Array.from(dt.items) : [];
+  const files = dt.files ? Array.from(dt.files) : [];
+
+  // 1) 目录（Chrome/Edge 走 FileSystemHandle）
+  let dirHandled = false;
+  for (const it of items) {
+    if (it.kind !== "file" || !it.getAsFileSystemHandle) continue;
+    try {
+      const h = await it.getAsFileSystemHandle();
+      if (h && h.kind === "directory") { await addDirHandle(h); dirHandled = true; break; }
+    } catch (err) { /* 单项失败忽略 */ }
+  }
+
+  // 2) 文件（所有浏览器通用）
+  const imgs = files.filter(f => isImage(f.name));
+  if (imgs.length) {
+    const firstPath = (files.find(f => f.webkitRelativePath) || {}).webkitRelativePath || "";
+    folderName = firstPath ? firstPath.split("/")[0] : folderName;  // 仅旧式目录拖入时取文件夹名
+    await addFiles(imgs);
+    return;
+  }
+
+  // 3) 均未命中才提示（文件夹已成功读取则不打扰）
+  if (dirHandled) return;
+  log(files.length
+    ? "⚠️ 拖入的可能是文件夹。请直接拖图片文件；选择文件夹请点「📂 选择文件夹」（Chrome/Edge 支持，Firefox 走目录对话框）"
+    : "ℹ️ 未识别到图片，支持 png jpg jpeg bmp gif webp tif tiff 及多选/多拖");
+}
+
+Q("pickDir").addEventListener("click", async () => {
+  if ("showDirectoryPicker" in window) {
+    try {
+      const dir = await window.showDirectoryPicker();
+      await addDirHandle(dir);
+    } catch (e) { if (e && e.name !== "AbortError") log("❌ 选择文件夹失败：" + e.message); }
+    return;
+  }
+  log("ℹ️ 当前浏览器不支持系统文件夹选择框，改用「目录对话框」（可整目录选取）");
+  Q("dirInput").click();                     // webkitdirectory：Firefox 也支持
+});
+Q("pickFiles").addEventListener("click", () => Q("fileInput").click());
+Q("fileInput").addEventListener("change", async (e) => {
+  if (e.target.files.length) await addFiles(e.target.files);
+  e.target.value = "";
+});
+Q("dirInput").addEventListener("change", async (e) => {   // webkitdirectory 目录选择
+  const fs = Array.from(e.target.files || []);
+  e.target.value = "";
+  if (!fs.length) return;
+  const firstPath = fs[0].webkitRelativePath || "";
+  folderName = firstPath ? firstPath.split("/")[0] : "图片";
+  await addFiles(fs);
+});
+showExtEl.addEventListener("change", render);
+
+Q("clear").addEventListener("click", () => {
+  entries.forEach(e => { if (e.objUrl) URL.revokeObjectURL(e.objUrl); });
+  entries = []; folderName = "图片";
+  tbody.innerHTML = "";
+  log("🧹 已清空");
+  render();
+});
+
+// ── ExcelJS 加载 ──────────────────────────────────────
+function loadXlFromCDN() {
+  return new Promise((res, rej) => {
+    if (window.ExcelJS) return res();
+    const s = document.createElement("script");
+    s.src = "https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js";
+    s.onload = () => { log("🌐 已从 CDN 加载 ExcelJS"); res(); };
+    s.onerror = () => rej(new Error("ExcelJS 加载失败：请联网一次，或把 exceljs.min.js 放到本文件同目录"));
+    document.head.appendChild(s);
+  });
+}
+
+// ── 生成 Excel ────────────────────────────────────────
+Q("gen").addEventListener("click", doGen);
+async function doGen() {
+  if (!entries.length) return;
+  if (!window.ExcelJS && window.__xlErr) {
+    try { await loadXlFromCDN(); } catch (e) { log("❌ " + e.message); return; }
+  }
+  if (!window.ExcelJS) { log("❌ ExcelJS 未就绪，无法生成"); return; }
+
+  const heightPx = Math.max(1, Math.min(500, parseInt(Q("height").value, 10) || 100));
+  Q("gen").disabled = true;
+  const genBtnText = Q("gen").textContent;
+  Q("gen").textContent = "⏳ 生成中…";
+
+  try {
+    const wb = new window.ExcelJS.Workbook();
+    const ws = wb.addWorksheet("图片预览清单");
+    const mdw = mdwFor();
+
+    // ── 收集排版数据 ──
+    const items = [];
+    let maxImgW = 0, maxNameW = 0;
+    for (const e of entries) {
+      if (!XL_EXT[extOf(e.fullName)] || e.skip) continue;   // webp/tif/无法解码 → 跳过
+      const buf = await (await e.file()).arrayBuffer();
+      const dispW = Math.max(1, Math.round(e.w * heightPx / e.h)); // 等比缩放
+      items.push({ e, buf, dispW, dispH: heightPx });
+      maxImgW = Math.max(maxImgW, dispW);
+      maxNameW = Math.max(maxNameW, weightedLen(displayName(e.fullName)));
+    }
+    if (!items.length) throw new Error("没有可嵌入 Excel 的图片（webp/tif 不支持嵌入）");
+    log("📊 可嵌入 " + items.length + " 张，预览图高度 " + heightPx + "px");
+
+    // ── 表头 ──
+    const header = ["序号", "文件名", "预览图"];
+    const thin = { style: "thin", color: { argb: "FFBFBFBF" } };
+    const border = { top: thin, left: thin, bottom: thin, right: thin };
+    header.forEach((t, c) => {
+      const cell = ws.getCell(1, c + 1);
+      cell.value = t;
+      cell.font = { name: CELL_FONT, size: 10, bold: true };
+      cell.alignment = { horizontal: "center", vertical: "middle" };
+      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFD9E2F3" } };
+      cell.border = border;
+    });
+    ws.getRow(1).height = 22;
+
+    // ── 列宽 ──
+    ws.getColumn(1).width = Math.max(6, String(items.length).length + 4);          // 序号
+    ws.getColumn(2).width = Math.min(MAX_NAME_COL_CHARS, Math.max(12, maxNameW + 4)); // 文件名
+    const imgColW = Math.max(1, (maxImgW * 1.1 - PAD) / mdw);                        // 预览图(字符)
+    ws.getColumn(3).width = Math.min(255, Math.round(imgColW * 100) / 100);
+    const cellWpx = ws.getColumn(3).width * mdw + PAD;
+    log("📌 列宽：序号 " + ws.getColumn(1).width + "，文件名 " + ws.getColumn(2).width +
+        "，预览图 " + ws.getColumn(3).width + "（MDW=" + mdw.toFixed(2) + "px）");
+
+    // ── 数据行 + 居中图片 ──
+    const nameColW = ws.getColumn(2).width;
+    const perLine = Math.max(4, Math.floor(nameColW) - 2);
+    let embedded = 0;
+    items.forEach((it, i) => {
+      const row = i + 2;
+      // 序号
+      const a = ws.getCell(row, 1);
+      a.value = i + 1;
+      a.font = { name: CELL_FONT, size: 10 };
+      a.alignment = { horizontal: "center", vertical: "middle" };
+      a.border = border;
+      // 文件名
+      const disp = displayName(it.e.fullName);
+      const b = ws.getCell(row, 2);
+      b.value = disp;
+      b.font = { name: CELL_FONT, size: 10 };
+      b.alignment = { horizontal: "left", vertical: "middle", wrapText: true };
+      b.border = border;
+      const c = ws.getCell(row, 3);
+      c.font = { name: CELL_FONT, size: 10 };
+      c.border = border;
+
+      // 行高 = max(图片高度×110%, 文件名折行所需)
+      const imgHpt = heightPx * 0.75;
+      const needLines = Math.max(1, Math.ceil(weightedLen(disp) / perLine));
+      const rowPt = Math.min(Math.max(imgHpt * 1.1, needLines * TEXT_LINE_HEIGHT_PT), 409);
+      ws.getRow(row).height = rowPt;
+
+      // 图片在单元格内水平/垂直居中（EMU 锚点 = Python OneCellAnchor）
+      const cellHpx = rowPt * 4 / 3;
+      const offX = Math.round(Math.max(0, (cellWpx - it.dispW) / 2) * EMU);
+      const offY = Math.round(Math.max(0, (cellHpx - it.dispH) / 2) * EMU);
+      const imgId = wb.addImage({ buffer: it.buf, extension: XL_EXT[extOf(it.e.fullName)] });
+      ws.addImage(imgId, {
+        tl: { nativeCol: 2, nativeColOff: offX, nativeRow: row - 1, nativeRowOff: offY },
+        ext: { width: it.dispW, height: it.dispH },
+        editAs: "oneCell"
+      });
+      embedded++;
+      log("📥 已入格：" + disp + " → 第" + (i + 1) + " 行（" + it.dispW + "×" + it.dispH + "px）");
+    });
+
+    ws.views = [{ state: "frozen", ySplit: 1 }];   // 冻结表头
+
+    // ── 下载 ──
+    const outName = ymd() + "_" + safeName(folderName) + "_图片预览清单.xlsx";
+    const buf = await wb.xlsx.writeBuffer();
+    const blob = new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+    downloadBlob(blob, outName);
+    log("💾 已生成并下载：" + outName + "（共 " + embedded + " 张）");
+  } catch (err) {
+    log("❌ 生成失败：" + (err && err.message ? err.message : err));
+  } finally {
+    Q("gen").disabled = entries.length === 0;
+    Q("gen").textContent = genBtnText;
+  }
+}
+
+// ── 通用下载（规范 10.2：延迟释放临时 URL）─────────────
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1200);
+}
+
+// ── 主题切换（规范 3.3：localStorage['ui-theme'] + HTML 全局图标）────
+function applyThemeIcon() {
+  const dark = document.documentElement.getAttribute("data-theme") === "dark";
+  const t = Q("theme-toggle");
+  t.textContent = dark ? "☀️" : "🌙";
+  t.title = dark ? "切换为浅色" : "切换为深色";
+}
+(applyThemeIcon)();
+document.getElementById("theme-toggle").addEventListener("click", function () {
+  const cur = document.documentElement.getAttribute("data-theme");
+  const next = cur === "dark" ? "light" : "dark";
+  document.documentElement.setAttribute("data-theme", next);
+  try { localStorage.setItem("ui-theme", next); } catch (e) {}
+  applyThemeIcon();
+});
+
+// ── 启动 ──────────────────────────────────────────────
+log("🚀 图片预览清单（纯网页版）就绪");
+log("🌐 浏览器：" + (navigator.userAgent.match(/(Chrome|Edg|Firefox|Safari|OPR)\/[\d.]+/g) || []).join(" ") +
+    "｜安全上下文：" + (isSecureContext ? "✅" : "❌ 若以本地文件打开一般仍可用"));
+log("📌 能力探测：选文件夹=" + ("showDirectoryPicker" in window ? "✅" : "❌(仅Chrome/Edge)") +
+    "｜拖拽读目录=" + (window.DataTransferItem && typeof DataTransferItem.prototype.getAsFileSystemHandle === "function" ? "✅" : "❌") +
+    "｜多选=" + (Q("fileInput").multiple ? "✅" : "❌"));
+if (window.ExcelJS) log("📦 ExcelJS 已加载（本地离线段）");
+else if (window.__xlErr) log("⚠️ 本地 exceljs.min.js 缺失，首次生成会联网加载 CDN");
+</script>
+</body>
+</html>
