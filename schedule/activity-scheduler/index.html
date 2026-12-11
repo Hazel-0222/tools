@@ -166,8 +166,10 @@
   table.dt{ border-collapse:separate; border-spacing:0; width:100%; font-size:13px; }
   table.dt th, table.dt td{ border-bottom:1px solid var(--line); border-right:1px solid var(--line); padding:0; text-align:left; vertical-align:middle; }
   table.dt thead th{ position:sticky; top:0; z-index:2; background:var(--panel-2); font-weight:650; padding:9px 8px; white-space:nowrap; font-size:12px; }
-  table.dt th:first-child, table.dt td.c0{ position:sticky; left:0; background:#fff; z-index:1; }
-  table.dt thead th:first-child{ z-index:3; background:var(--panel-2); }
+  table.dt th.ccolor, table.dt td.c1{ position:sticky; left:0; background:#fff; z-index:1; }
+  table.dt thead th.ccolor{ z-index:3; background:var(--panel-2); }
+  table.dt th.cname, table.dt td.c0{ position:sticky; left:49px; background:#fff; z-index:1; }
+  table.dt thead th.cname{ z-index:3; background:var(--panel-2); }
   table.dt td input, table.dt td select{ border:none; background:transparent; width:100%; padding:8px; font-size:13px; font-family:inherit; color:var(--ink); border-radius:0; }
   table.dt td input:focus, table.dt td select:focus{ outline:2px solid var(--accent); outline-offset:-2px; background:#fff; }
   table.dt td input[type=color]{ padding:2px; height:34px; width:44px; cursor:pointer; }
@@ -176,6 +178,7 @@
   table.dt .auto{ color:var(--muted); font-size:12px; padding:8px; white-space:nowrap; }
   table.dt .del{ border:none; background:transparent; color:#d0342c; cursor:pointer; font-size:17px; padding:4px 12px; }
   table.dt tr:hover td{ background:rgba(47,111,237,.03); }
+  table.dt tr:hover td.c1{ background:#fbfcfe; }
   table.dt tr:hover td.c0{ background:#fbfcfe; }
 </style>
 </head>
@@ -225,10 +228,10 @@
       <div class="tbar">在此填写/修改数据，切回<b>甘特图</b>即自动展示。<b>不循环</b>＝一条（开始→结束；结束留空＝永不，整条铺到最右）；<b>每周/每月</b>＝按周几/几号重复，每次占「每次持续」天，结束留空＝一直循环。</div>
       <div class="tablewrap">
         <table class="dt" id="dt"><thead><tr>
-          <th>事项名称</th><th>类型</th><th>颜色</th>
-          <th>是否循环</th>
+          <th class="ccolor">颜色</th><th class="cname">事项名称</th>
           <th>开始时间</th><th>结束时间<br><span style="font-weight:400;color:var(--muted)">填日期，或留空＝永不结束</span></th>
           <th>每次持续<br><span style="font-weight:400;color:var(--muted)">单次自动</span></th>
+          <th>是否循环</th>
           <th>重复日<br><span style="font-weight:400;color:var(--muted)">周几 / 几号</span></th>
           <th>备注</th><th></th>
         </tr></thead><tbody id="dtBody"></tbody></table>
@@ -793,7 +796,7 @@
   function downloadTemplate(){
     if(!(window.XLSX && XLSX.utils)){ alert("Excel 组件未加载（需联网），无法生成模板。"); return; }
     var rows=[
-      ["事项名称","类型","颜色","是否循环","开始","结束","每次持续(天)","重复日(周几/几号)","备注"]
+      ["颜色","事项名称","开始","结束","每次持续(天)","是否循环","重复日(周几/几号)","备注"]
     ];
     var note=[
       ["字段","填写说明"],
@@ -801,34 +804,36 @@
       ["开始 / 结束","YYYY-MM-DD 或 YYYY/M/D；单次结束留空=永不结束；循环结束=循环止日（留空=一直循环）"],
       ["每次持续(天)","循环时=每次占几天；单次可留空（按开始→结束计算）"],
       ["重复日(周几/几号)","每周填：周一~周日 或 1~7；每月填：1~31 号"],
-      ["颜色","#RRGGBB，可留空按类型自动配色；浅色深色均可，字色自动选黑白"],
-      [],
-      ["推荐颜色：取色号填到 “颜色” 列（浅色为主，深浅均可）"],
-      ["#DCEEF7","#D9EFE2","#FBE7EC","#FDF1DC","#EBE3F7","#FBE9DA","#DFF0F0","#E3E8F0"],
-      ["#2F6FED","#068C39","#D0342C","#E08A00","#8B5CF6","#0E9F9F","#DB2777"]
+      ["颜色","#RRGGBB，可留空则用默认配色；浅色深色均可，字色自动选黑白"]
     ];
+    // 单一 sheet：左侧 9 列填写区 + 右侧自 NB 列起的字段说明与推荐色板
+    var NB=10;
     var ws=XLSX.utils.aoa_to_sheet(rows);
-    ws["!cols"]=[{wch:20},{wch:12},{wch:10},{wch:10},{wch:14},{wch:14},{wch:14},{wch:18},{wch:44}];
-    var ws2=XLSX.utils.aoa_to_sheet(note); ws2["!cols"]=[{wch:16},{wch:16},{wch:16},{wch:16},{wch:16},{wch:16},{wch:16},{wch:16},{wch:50}];
-    yaHei(ws); yaHei(ws2);
-    /* 模板表头 + 字段说明两列表 + 推荐色板（浅色底深字；色板按深浅自动黑白字） */
+    note.forEach(function(row,r){ row.forEach(function(v,c){ if(v===""||v==null) return;
+      ws[XLSX.utils.encode_cell({r:r,c:NB+c})]={t:"s",v:String(v)};
+    }); });
+    var REC=[["#DCEEF7","#D9EFE2","#FBE7EC","#FDF1DC","#EBE3F7","#FBE9DA","#DFF0F0","#E3E8F0"],["#2F6FED","#068C39","#D0342C","#E08A00","#8B5CF6","#0E9F9F","#DB2777"]];
+    ws[XLSX.utils.encode_cell({r:7,c:NB})]={t:"s",v:"推荐颜色：取色号填到 “颜色” 列（浅色为主，深浅均可）"};
+    var cols=[{wch:10},{wch:20},{wch:14},{wch:14},{wch:14},{wch:10},{wch:18},{wch:44},{wch:3},{wch:16},{wch:52}];
+    for(var ci=0;ci<6;ci++) cols.push({wch:11});
+    ws["!cols"]=cols;
+    ws["!ref"]=XLSX.utils.encode_range({s:{r:0,c:0},e:{r:9,c:NB+7}});
+    yaHei(ws);
     var RUBY={top:{style:"thin",color:{rgb:"D6DAE3"}},bottom:{style:"thin",color:{rgb:"D6DAE3"}},left:{style:"thin",color:{rgb:"D6DAE3"}},right:{style:"thin",color:{rgb:"D6DAE3"}}};
     var HS={fill:{patternType:"solid",fgColor:{rgb:"EAF0F9"}},font:{name:"微软雅黑",sz:10,bold:true,color:{rgb:"1F2430"}},alignment:{horizontal:"center",vertical:"center"},border:RUBY};
-    for(var ci=0;ci<9;ci++){ var hd=ws[XLSX.utils.encode_cell({r:0,c:ci})]; if(hd){ hd.s=HS; } }
-    for(var ri=0;ri<6;ri++){ for(var c2=0;c2<2;c2++){ var fc=ws2[XLSX.utils.encode_cell({r:ri,c:c2})];
+    for(var c0=0;c0<8;c0++){ var hd=ws[XLSX.utils.encode_cell({r:0,c:c0})]; if(hd) hd.s=HS; }
+    for(var ri=0;ri<6;ri++){ for(var c2=0;c2<2;c2++){ var fc=ws[XLSX.utils.encode_cell({r:ri,c:NB+c2})];
       if(!fc) continue; fc.s=fc.s||{};
       fc.s.font={name:"微软雅黑",sz:10,color:{rgb:"1F2430"},bold:(ri===0||c2===0)};
       fc.s.border=RUBY;
       if(ri===0){ fc.s.fill={patternType:"solid",fgColor:{rgb:"EAF0F9"}}; fc.s.alignment={horizontal:"center",vertical:"center"}; }
       else if(c2===0){ fc.s.fill={patternType:"solid",fgColor:{rgb:"F2F4F8"}}; }
     } }
-    var skc=ws2[XLSX.utils.encode_cell({r:7,c:0})]; if(skc){ skc.s=skc.s||{}; skc.s.font={name:"微软雅黑",sz:10,bold:true,color:{rgb:"1F2430"}}; }
-    var REC=[["#DCEEF7","#D9EFE2","#FBE7EC","#FDF1DC","#EBE3F7","#FBE9DA","#DFF0F0","#E3E8F0"],["#2F6FED","#068C39","#D0342C","#E08A00","#8B5CF6","#0E9F9F","#DB2777"]];
+    var skc=ws[XLSX.utils.encode_cell({r:7,c:NB})]; if(skc){ skc.s=skc.s||{}; skc.s.font={name:"微软雅黑",sz:10,bold:true,color:{rgb:"1F2430"}}; }
     REC.forEach(function(row,r){ row.forEach(function(color,c){
-      ws2[XLSX.utils.encode_cell({r:8+r,c:c})]={t:"s",v:color,s:{fill:{patternType:"solid",fgColor:{rgb:color.replace("#","")}},font:{name:"微软雅黑",sz:9,color:{rgb:onInk(color).replace("#","")}},border:RUBY,alignment:{horizontal:"center",vertical:"center"}}};
+      ws[XLSX.utils.encode_cell({r:8+r,c:NB+c})]={t:"s",v:color,s:{fill:{patternType:"solid",fgColor:{rgb:color.replace("#","")}},font:{name:"微软雅黑",sz:9,color:{rgb:onInk(color).replace("#","")}},border:RUBY,alignment:{horizontal:"center",vertical:"center"}}};
     }); });
     var wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "排期日程");
-    XLSX.utils.book_append_sheet(wb, ws2, "字段说明");
     XLSX.writeFile(wb, "排期日程·导入模板.xlsx");
   }
 
@@ -855,8 +860,8 @@
     }
     // 固定列（一列一义，便于筛选） + 右侧按天甘特网格
     var fcols=[
-      {h:"事项名称", w:20}, {h:"类型", w:10}, {h:"是否循环", w:9},
-      {h:"开始", w:11}, {h:"结束", w:12}, {h:"每次(天)", w:8}, {h:"重复日", w:8}
+      {h:"事项名称", w:20}, {h:"开始", w:11}, {h:"结束", w:12},
+      {h:"每次(天)", w:8}, {h:"是否循环", w:9}, {h:"重复日", w:8}
     ];
     var FIXED=fcols.length;
     var ws={}, maxc=FIXED+days-1, maxr=2+state.activities.length, mBound={};   // 月份首列集合（加粗分隔）
@@ -906,7 +911,7 @@
         repTxt = b.daily ? "周一~周日" : (b.recur==="weekly" ? ("周"+WDN[weekday(b.start)]) : (b.recur==="monthly" ? (parse(b.start).getUTCDate()+"号") : ""));
       }
       put(r,0,a.name,{fill:{patternType:"solid",fgColor:{rgb:hex(a.color)}},font:{color:{rgb:onInk(a.color).replace("#","")},bold:true,sz:10},alignment:{horizontal:"left",vertical:"center",indent:1},border:bd});
-      put(r,1,a.type||"",cCell); put(r,2,recurTxt,cCellC); put(r,3,start,cCellC); put(r,4,endTxt,cCellC); put(r,5,perTxt,cCellC); put(r,6,repTxt,cCellC);
+      put(r,1,start,cCellC); put(r,2,endTxt,cCellC); put(r,3,perTxt,cCellC); put(r,4,recurTxt,cCellC); put(r,5,repTxt,cCellC);
       var hx=hex(a.color);
       for(var i=0;i<days;i++) put(r,FIXED+i,"", dayMeta[i].isWknd?cWknd:cBlank);   // 空底（周末淡灰）
       state.blocks.filter(function(b){return b.act===a.id;}).forEach(function(b){  // 每个 occurrence 独立成段，不顺延合并
@@ -933,7 +938,7 @@
     var dh=[{font:{name:"微软雅黑",sz:10,color:{rgb:"1F2430"},bold:true},alignment:{horizontal:"center",vertical:"center"},fill:{patternType:"solid",fgColor:{rgb:"EAF0F9"}},border:bd}];
     var dc={font:{name:"微软雅黑",sz:10},alignment:{horizontal:"left",vertical:"center"},border:bd};
     var dcc={font:{name:"微软雅黑",sz:10},alignment:{horizontal:"center",vertical:"center"},border:bd};
-    var dhead=["事项名称","类型","颜色","是否循环","开始","结束","每次(天)","重复日","规则","备注"];
+    var dhead=["颜色","事项名称","开始","结束","每次(天)","是否循环","重复日","规则","备注"];
     var ds={}, dmaxr=state.activities.length;
     function dput(rr,cc,vv,style){ var addr=XLSX.utils.encode_cell({r:rr,c:cc}); var cell={t:"s",v:(vv==null?"":String(vv))}; if(style) cell.s=style; ds[addr]=cell; }
     dhead.forEach(function(h,cc){ dput(0,cc,h,dh[0]); });
@@ -947,14 +952,14 @@
         perTxt = (b.recur==="none"&&b.openEnd) ? "" : perDays(b);
         repTxt = b.daily?"周一~周日" : (b.recur==="weekly" ? ("周"+WDN[weekday(b.start)]) : (b.recur==="monthly" ? (parse(b.start).getUTCDate()+"号") : ""));
       }
-      dput(r,0,a.name,{font:{name:"微软雅黑",sz:10,bold:true},border:bd,alignment:{horizontal:"left",vertical:"center"}});
-      dput(r,1,a.type||"",dc); dput(r,2,a.color||"",dcc); dput(r,3,recurTxt,dcc); dput(r,4,start,dcc); dput(r,5,endTxt,dcc);
-      dput(r,6,perTxt,dcc); dput(r,7,repTxt,dcc); dput(r,8,b?ruleDesc(b):"",dc); dput(r,9,note,dc);
+      dput(r,0,a.color||"",dcc);
+      dput(r,1,a.name,{font:{name:"微软雅黑",sz:10,bold:true},border:bd,alignment:{horizontal:"left",vertical:"center"}});
+      dput(r,2,start,dcc); dput(r,3,endTxt,dcc); dput(r,4,perTxt,dcc); dput(r,5,recurTxt,dcc); dput(r,6,repTxt,dcc); dput(r,7,b?ruleDesc(b):"",dc); dput(r,8,note,dc);
     });
     ds["!ref"]=XLSX.utils.encode_range({s:{r:0,c:0},e:{r:dmaxr,c:dhead.length-1}});
-    ds["!cols"]=[];[20,10,12,10,13,13,10,10,50,40].forEach(function(w){ ds["!cols"].push({wch:w}); });
+    ds["!cols"]=[];[12,20,13,13,10,10,10,50,40].forEach(function(w){ ds["!cols"].push({wch:w}); });
     ds["!rows"]=[{hpt:18}]; for(var d=0;d<state.activities.length;d++) ds["!rows"].push({hpt:20});
-    try{ ds["!freeze"]={xSplit:3,ySplit:1}; }catch(e){}
+    try{ ds["!freeze"]={xSplit:2,ySplit:1}; }catch(e){}
 
     yaHei(ws); yaHei(ds);
     try{
@@ -992,17 +997,16 @@
       var endV = !b ? "" : (recur==="none" ? (b.openEnd?"":b.end) : (b.until||""));
       var emptyEnd = (endV==="");
       h+='<tr data-act="'+a.id+'">'
+        +'<td class="c1"><input type="color" data-k="color" value="'+esc(a.color)+'"></td>'
         +'<td class="c0"><input data-k="name" value="'+esc(a.name)+'"></td>'
-        +'<td><input data-k="type" value="'+esc(a.type||"")+'" style="width:90px"></td>'
-        +'<td><input type="color" data-k="color" value="'+esc(a.color)+'"></td>'
+        +'<td><input type="date" data-k="start" value="'+(b?b.start:"")+'"></td>'
+        +'<td><span class="dwrap'+(emptyEnd?' empty':'')+'"><input type="date" class="dtinput" data-k="end" value="'+endV+'"'+(b?"":" disabled")+'><span class="dtghost">永不结束</span></span></td>'
+        +'<td class="num">'+perCell+'</td>'
         +'<td><select data-k="recur">'
           +'<option value="none"'+(recur==="none"?" selected":"")+'>不循环</option>'
           +'<option value="weekly"'+(recur==="weekly"?" selected":"")+'>每周</option>'
           +'<option value="monthly"'+(recur==="monthly"?" selected":"")+'>每月</option>'
         +'</select></td>'
-        +'<td><input type="date" data-k="start" value="'+(b?b.start:"")+'"></td>'
-        +'<td><span class="dwrap'+(emptyEnd?' empty':'')+'"><input type="date" class="dtinput" data-k="end" value="'+endV+'"'+(b?"":" disabled")+'><span class="dtghost">永不结束</span></span></td>'
-        +'<td class="num">'+perCell+'</td>'
         +'<td class="rep">'+repCell+'</td>'
         +'<td><input data-k="note" value="'+esc(a.note||"")+'"></td>'
         +'<td><button class="del" data-del="1" title="删除事项">✕</button></td>'
@@ -1013,7 +1017,6 @@
   function applyEdit(tr, k, val){
     var aid=tr.getAttribute("data-act"); var a=actOf(aid); if(!a) return;
     if(k==="name"){ a.name=val; syncGantt(); return; }
-    if(k==="type"){ a.type=val; syncGantt(); return; }
     if(k==="color"){ a.color=val; syncGantt(); return; }
     if(k==="note"){ a.note=val; syncGantt(); return; }
     var b=ensureBlock(a);
