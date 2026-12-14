@@ -64,7 +64,7 @@
   /* 月份分隔：2px 深线，left=(月初列宽-1)px 使其居中跨列界 */
   .band.mstart{ border-left:2px solid var(--line-strong); }
   .head{ position:sticky; top:0; z-index:5; display:flex; height:var(--headh); background:var(--panel); border-bottom:1px solid var(--line-strong); }
-  .corner{ position:relative; z-index:6; width:var(--labelw); min-width:var(--labelw); background:var(--panel); border-right:1px solid var(--line-strong); display:flex; align-items:flex-end; padding:0 12px 8px; color:var(--muted); font-size:12px; will-change:transform; }
+  .corner{ position:sticky; left:0; z-index:6; width:var(--labelw); min-width:var(--labelw); background:var(--panel); border-right:1px solid var(--line-strong); display:flex; align-items:flex-end; padding:0 12px 8px; color:var(--muted); font-size:12px; will-change:transform; }
   .head-track{ position:relative; }
   .monrow{ position:relative; height:26px; }
   .moncell{ position:absolute; top:0; height:26px; display:flex; align-items:center; padding-left:8px; font-size:12px; font-weight:650; border-left:1px solid var(--line); }
@@ -78,7 +78,7 @@
   .rows{ position:relative; z-index:1; }
   .row{ display:flex; height:var(--rowh); border-bottom:1px solid var(--line); }
   .row:hover{ background:rgba(47,111,237,.03); }
-  .label{ position:relative; z-index:4; width:var(--labelw); min-width:var(--labelw); background:var(--panel); border-right:1px solid var(--line-strong); display:flex; align-items:center; gap:8px; padding:0 10px; will-change:transform; }
+  .label{ position:sticky; left:0; z-index:4; width:var(--labelw); min-width:var(--labelw); background:var(--panel); border-right:1px solid var(--line-strong); display:flex; align-items:center; gap:8px; padding:0 10px; will-change:transform; }
   .row:hover .label{ background:#fbfcfe; }
   .dot{ width:12px; height:12px; border-radius:3px; flex:none; cursor:pointer; }
   .cpal{ position:fixed; z-index:2000; display:grid; grid-template-columns:repeat(8,22px); gap:4px; padding:8px; background:#fff;
@@ -288,8 +288,9 @@
   var DAY = 86400000;
   var now = new Date();
   var TODAY = fmt(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())));
-  // 赛季第1天：从今天回退到最近一个周一（今天周一则取今天），随实际日期自动更新
-  var SEASON_START = addDays(TODAY, -weekday(TODAY));
+  // 默认视图：当前自然月（本月1号~月末），随实际日期自动更新
+  var MONTH_START = fmt(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)));
+  var MONTH_DAYS = daysInMonth(now.getUTCFullYear(), now.getUTCMonth());
   // 仅 Chrome/Edge/Safari 支持隐藏 ::-webkit-datetime-edit 日期段，其它内核（如 Firefox）直接显示原生占位，隐藏 ghost
   if(/Firefox/i.test(navigator.userAgent)) document.documentElement.className += " no-dt-ghost";
   var WDN = ["一","二","三","四","五","六","日"]; // 0=Mon..6=Sun
@@ -313,7 +314,7 @@
   var TYPE_COLOR = { "新服活动":"#8B5CF6", "赛季活动":"#E08A00", "常驻活动":"#0E9F9F" };
 
   /* ---------- 状态 ---------- */
-  var state = { viewStart: SEASON_START, numDays: 56, dayWidth: 48, sel: null, popBlock: null, seq: 1000, activities: [], blocks: [] };
+  var state = { viewStart: MONTH_START, numDays: MONTH_DAYS, dayWidth: 48, sel: null, popBlock: null, seq: 1000, activities: [], blocks: [] };
   function uid(p){ state.seq++; return p+state.seq; }
   function byId(id){ for(var i=0;i<state.blocks.length;i++) if(state.blocks[i].id===id) return state.blocks[i]; return null; }
   function actOf(id){ for(var i=0;i<state.activities.length;i++) if(state.activities[i].id===id) return state.activities[i]; return null; }
@@ -660,13 +661,15 @@
   function repositionPop(){ if(!state.popBlock) return;
     var el=document.querySelector('.bar[data-block="'+state.popBlock+'"]');
     if(!el){ closePop(); return; } placePop(el); }
-  // 左列固定：横向滚动时反向 translate 所有 .label 与 .corner，使其钉在左侧（兼容 sticky 失效环境）
+  // 左列固定：首选原生 position:sticky;left:0（现代浏览器内建）；sticky 失效环境（老内核）降级为按 scrollLeft 正向 translate
+  var STICKY_OK=(function(){ try{ var d=document.createElement("div"); d.style.position="sticky"; d.style.left="0"; document.body.appendChild(d); var r=getComputedStyle(d).position; d.parentNode.removeChild(d); return r==="sticky"; }catch(e){ return false; } })();
   var fxRaf=0;
   function fixLeftCol(){
+    if(STICKY_OK) return;              // 原生 sticky 已顶住，无需 translate，避免双重偏移
     var sx=canvasWrap.scrollLeft;
-    canvasWrap.querySelector(".corner").style.transform="translateX("+(-sx)+"px)";
+    canvasWrap.querySelector(".corner").style.transform="translateX("+sx+"px)";
     var ls=canvasWrap.querySelectorAll(".label");
-    for(var i=0;i<ls.length;i++) ls[i].style.transform="translateX("+(-sx)+"px)";
+    for(var i=0;i<ls.length;i++) ls[i].style.transform="translateX("+sx+"px)";
   }
   function closePop(){ pop.classList.remove("show"); state.popBlock=null; }
   document.getElementById("popClose").addEventListener("click", closePop);
@@ -776,7 +779,7 @@
   document.getElementById("zoom").addEventListener("input",function(e){
     state.dayWidth=+e.target.value; document.documentElement.style.setProperty("--dayw",state.dayWidth+"px");
     if(zoomRaf) return; zoomRaf=1;
-    requestAnimationFrame(function(){ zoomRaf=0; renderHead(); renderBands(); renderRows(); repositionPop(); });
+    requestAnimationFrame(function(){ zoomRaf=0; renderHead(); renderBands(); renderRows(); fixLeftCol(); repositionPop(); });
   });
   document.getElementById("export").addEventListener("click", exportExcel);
   document.getElementById("tplBtn").addEventListener("click", downloadTemplate);
@@ -1239,8 +1242,7 @@
       state.blocks=(Array.isArray(d.blocks)?d.blocks:[]).filter(function(b){ return b && b.act && actOf(b.act); }).map(function(b){
         b.recur=(b.recur==="weekly"||b.recur==="monthly"||b.recur==="none")?b.recur:"none"; return b;
       });
-      if(/^\d{4}-\d{2}-\d{2}$/.test(String(d.viewStart||""))) state.viewStart=d.viewStart;
-      if(d.numDays>=7 && d.numDays<=500) state.numDays=d.numDays;
+      // 时间范围不回滚旧草稿：每次打开都默认本月并锚定今天（由 state 初始值决定）
       if(d.dayWidth>=34 && d.dayWidth<=80) state.dayWidth=d.dayWidth;
       var mx=900;
       state.activities.concat(state.blocks).forEach(function(o){ var n=parseInt(String(o.id||"").replace(/^[^0-9]*/,""),10); if(!isNaN(n)&&n>mx) mx=n; });
@@ -1254,6 +1256,8 @@
   document.getElementById("srcTag").textContent= restored ? "已恢复上次草稿" : "空白排期 · 改动自动保存在本浏览器";
   renderAll();
   renderTable();
+  // 视图锚定今天：打开页面即滚动到今天并居中，随后重新固定左列
+  requestAnimationFrame(function(){ requestAnimationFrame(function(){ scrollToToday(); fixLeftCol(); }); });
 })();
 </script>
 </body>
