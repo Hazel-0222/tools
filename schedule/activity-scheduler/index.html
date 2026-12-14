@@ -64,7 +64,7 @@
   /* 月份分隔：2px 深线，left=(月初列宽-1)px 使其居中跨列界 */
   .band.mstart{ border-left:2px solid var(--line-strong); }
   .head{ position:sticky; top:0; z-index:5; display:flex; height:var(--headh); background:var(--panel); border-bottom:1px solid var(--line-strong); }
-  .corner{ position:relative; z-index:6; width:var(--labelw); min-width:var(--labelw); background:var(--panel); border-right:1px solid var(--line-strong); display:flex; align-items:flex-end; padding:0 12px 8px; color:var(--muted); font-size:12px; will-change:transform; }
+  .corner{ position:sticky; left:0; z-index:6; width:var(--labelw); min-width:var(--labelw); background:var(--panel); border-right:1px solid var(--line-strong); display:flex; align-items:flex-end; padding:0 12px 8px; color:var(--muted); font-size:12px; }
   .head-track{ position:relative; }
   .monrow{ position:relative; height:26px; }
   .moncell{ position:absolute; top:0; height:26px; display:flex; align-items:center; padding-left:8px; font-size:12px; font-weight:650; border-left:1px solid var(--line); }
@@ -78,7 +78,7 @@
   .rows{ position:relative; z-index:1; }
   .row{ display:flex; height:var(--rowh); border-bottom:1px solid var(--line); }
   .row:hover{ background:rgba(47,111,237,.03); }
-  .label{ position:relative; z-index:4; width:var(--labelw); min-width:var(--labelw); background:var(--panel); border-right:1px solid var(--line-strong); display:flex; align-items:center; gap:8px; padding:0 10px; will-change:transform; }
+  .label{ position:sticky; left:0; z-index:4; width:var(--labelw); min-width:var(--labelw); background:var(--panel); border-right:1px solid var(--line-strong); display:flex; align-items:center; gap:8px; padding:0 10px; }
   .row:hover .label{ background:#fbfcfe; }
   .dot{ width:12px; height:12px; border-radius:3px; flex:none; cursor:pointer; }
   .cpal{ position:fixed; z-index:2000; display:grid; grid-template-columns:repeat(8,22px); gap:4px; padding:8px; background:#fff;
@@ -510,7 +510,7 @@
   function renderRange(){ document.getElementById("rangeLabel").textContent=state.viewStart+"  →  "+viewEnd();
     document.getElementById("rFrom").value=state.viewStart; document.getElementById("rTo").value=viewEnd(); }
   function renderAll(){ document.documentElement.style.setProperty("--dayw",state.dayWidth+"px");
-    renderHead(); renderBands(); renderRows(); renderRange(); fixLeftCol(); repositionPop(); saveDraft(); }
+    renderHead(); renderBands(); renderRows(); renderRange(); repositionPop(); saveDraft(); }
 
   /* ---------- 新建（空白拖拽，需真正拖过≥1天才创建，防误触） ---------- */
   function attachCreate(track, a){
@@ -661,15 +661,9 @@
   function repositionPop(){ if(!state.popBlock) return;
     var el=document.querySelector('.bar[data-block="'+state.popBlock+'"]');
     if(!el){ closePop(); return; } placePop(el); }
-  // 左列固定：横向滚动时按 scrollLeft 正向 translate 所有 .label 与 .corner，使其钉在滚动容器左侧
-  // 滚动容器内容左移 scrollLeft 像素，左列需反向补回 +scrollLeft 才停在视口左缘（CSS sticky 在 flex 横向滚动布局中不可靠，故一律用 translate）
-  var fxRaf=0;
-  function fixLeftCol(){
-    var sx=canvasWrap.scrollLeft;
-    canvasWrap.querySelector(".corner").style.transform="translateX("+sx+"px)";
-    var ls=canvasWrap.querySelectorAll(".label");
-    for(var i=0;i<ls.length;i++) ls[i].style.transform="translateX("+sx+"px)";
-  }
+  // 左列固定改为纯 CSS：.corner/.label 用 position:sticky; left:0，由浏览器与滚动同帧原子固定，无 JS 滞后、不抖动。
+  // （不再用 translate+scrollLeft：它总晚一帧，拖动时左列先随内容移动再被拉回，产生“晃一下再归位”。sticky 依赖滚动容器
+  //   确实是 .canvas-wrap——即 .views/.view/.canvas-wrap 需 min-width:0，否则滚动发生在窗口文档上，sticky 也失效。）
   function closePop(){ pop.classList.remove("show"); state.popBlock=null; }
   document.getElementById("popClose").addEventListener("click", closePop);
   document.getElementById("pRecur").addEventListener("change", function(e){ var b=byId(state.popBlock); if(!b) return;
@@ -778,12 +772,13 @@
   document.getElementById("zoom").addEventListener("input",function(e){
     state.dayWidth=+e.target.value; document.documentElement.style.setProperty("--dayw",state.dayWidth+"px");
     if(zoomRaf) return; zoomRaf=1;
-    requestAnimationFrame(function(){ zoomRaf=0; renderHead(); renderBands(); renderRows(); fixLeftCol(); repositionPop(); });
+    requestAnimationFrame(function(){ zoomRaf=0; renderHead(); renderBands(); renderRows(); repositionPop(); });
   });
   document.getElementById("export").addEventListener("click", exportExcel);
   document.getElementById("tplBtn").addEventListener("click", downloadTemplate);
+  var fxRaf=0;
   canvasWrap.addEventListener("scroll", function(){
-    if(!fxRaf){ fxRaf=1; requestAnimationFrame(function(){ fxRaf=0; fixLeftCol(); repositionPop(); }); }
+    if(!fxRaf){ fxRaf=1; requestAnimationFrame(function(){ fxRaf=0; repositionPop(); }); }
   });
   document.addEventListener("keydown",function(e){
     if((e.key==="Delete")&&state.sel&&document.activeElement.tagName!=="INPUT"){
@@ -1256,7 +1251,7 @@
   renderAll();
   renderTable();
   // 视图锚定今天：打开页面即滚动到今天并居中，随后重新固定左列
-  requestAnimationFrame(function(){ requestAnimationFrame(function(){ scrollToToday(); fixLeftCol(); }); });
+  requestAnimationFrame(function(){ requestAnimationFrame(function(){ scrollToToday(); }); });
 })();
 </script>
 </body>
