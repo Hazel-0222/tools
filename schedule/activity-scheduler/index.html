@@ -64,7 +64,7 @@
   /* 月份分隔：2px 深线，left=(月初列宽-1)px 使其居中跨列界 */
   .band.mstart{ border-left:2px solid var(--line-strong); }
   .head{ position:sticky; top:0; z-index:5; display:flex; height:var(--headh); background:var(--panel); border-bottom:1px solid var(--line-strong); }
-  .corner{ position:sticky; left:0; z-index:6; width:var(--labelw); min-width:var(--labelw); background:var(--panel); border-right:1px solid var(--line-strong); display:flex; align-items:flex-end; padding:0 12px 8px; color:var(--muted); font-size:12px; }
+  .corner{ position:relative; z-index:6; width:var(--labelw); min-width:var(--labelw); background:var(--panel); border-right:1px solid var(--line-strong); display:flex; align-items:flex-end; padding:0 12px 8px; color:var(--muted); font-size:12px; }
   .head-track{ position:relative; }
   .monrow{ position:relative; height:26px; }
   .moncell{ position:absolute; top:0; height:26px; display:flex; align-items:center; padding-left:8px; font-size:12px; font-weight:650; border-left:1px solid var(--line); }
@@ -78,7 +78,7 @@
   .rows{ position:relative; z-index:1; }
   .row{ display:flex; height:var(--rowh); border-bottom:1px solid var(--line); }
   .row:hover{ background:rgba(47,111,237,.03); }
-  .label{ position:sticky; left:0; z-index:4; width:var(--labelw); min-width:var(--labelw); background:var(--panel); border-right:1px solid var(--line-strong); display:flex; align-items:center; gap:8px; padding:0 10px; }
+  .label{ position:relative; z-index:4; width:var(--labelw); min-width:var(--labelw); background:var(--panel); border-right:1px solid var(--line-strong); display:flex; align-items:center; gap:8px; padding:0 10px; }
   .row:hover .label{ background:#fbfcfe; }
   .dot{ width:12px; height:12px; border-radius:3px; flex:none; cursor:pointer; }
   .cpal{ position:fixed; z-index:2000; display:grid; grid-template-columns:repeat(8,22px); gap:4px; padding:8px; background:#fff;
@@ -91,7 +91,10 @@
   .label .nm{ font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:text; }
   .label .meta{ margin-left:auto; color:var(--muted); font-size:11px; flex:none; }
   .track{ position:relative; height:100%; cursor:crosshair; }
-  .track .gridlines{ position:absolute; inset:0; background-image:repeating-linear-gradient(to right, var(--line) 0 1px, transparent 1px var(--dayw)); }
+  /* 全局竖网格线层：用 1px 真实盒子逐列画线，避免 repeating-linear-gradient 在超宽画布上远端不绘制
+     （Chromium 对渐变大元素只画前 4096px 左右的已知限制）；header 的 daycell 边框即同款逐盒方案，远端正常 */
+  .glines{ position:absolute; top:0; left:0; height:100%; z-index:1; }
+  .glines i{ position:absolute; top:0; bottom:0; width:1px; background:var(--line); }
   .bar{ position:absolute; top:6px; height:calc(var(--rowh) - 12px); border-radius:6px; display:flex; align-items:center; justify-content:center;
     padding:0 4px; color:var(--bc,#fff); font-size:12.5px; font-weight:700; white-space:nowrap; overflow:hidden; cursor:grab; box-shadow:var(--shadow); user-select:none; text-shadow:var(--bs,0 1px 1px rgba(0,0,0,.18)); }
   .bar:active{ cursor:grabbing; }
@@ -218,6 +221,7 @@
     <div class="view" id="viewGantt">
       <div class="canvas-wrap" id="canvasWrap">
         <div class="grid" id="grid">
+          <div class="glines" id="glines"></div>
           <div class="head"><div class="corner">事项 \ 日期</div><div class="head-track" id="headTrack"></div></div>
           <div class="rows" id="rows"></div>
           <div class="bands" id="bands"></div>
@@ -428,25 +432,22 @@
         var sb=document.createElement("div"); sb.className="band mstart"; sb.style.left=(m*state.dayWidth-1)+"px"; headTrack.appendChild(sb);
       }
     }
+    // 全局竖网格线：逐列 1px 盒，覆盖全表高度（含 future 远端）
+    var gl=document.getElementById("glines"), gd=state.dayWidth;
+    gl.style.width=(state.numDays*gd)+"px"; gl.innerHTML="";
+    var gf=document.createDocumentFragment();
+    for(var gi=1;gi<state.numDays;gi++){ var li=document.createElement("i"); li.style.left=(gi*gd)+"px"; gf.appendChild(li); }
+    gl.appendChild(gf);
   }
   function renderBands(){
     var dw=state.dayWidth;
-    // 周末底色：一条 repeating-linear-gradient（周期=7天，相位随 viewStart 的星期变化），替代逐天建节点
-    var p=(5-weekday(state.viewStart)+7)%7;          // viewStart 起第 p 列为周六（0=周一，6=周日）
-    var wk=[0,0,0,0,0,0,0]; wk[p]=1; wk[(p+1)%7]=1;   // 周末列标记（跨周时 6 与 0 分属两个区间）
-    var stops=[], i=0;                      // 把一周期(7天)按 周末/平日 分段铺满，避免跨周边界断档
-    while(i<7){
-      var j=i, col=wk[i]?"var(--weekend)":"transparent";
-      while(j<7 && wk[j]===wk[i]) j++;
-      stops.push(col+" "+(i*dw)+"px "+(j*dw)+"px");
-      i=j;
-    }
-    bands.style.width=(state.numDays*dw)+"px";
-    bands.style.background="repeating-linear-gradient(to right, "+stops.join(", ")+")";
-    bands.innerHTML="";
+    // 周末底色等改为逐日 1px 级真实盒（与全局网格线、header daycell 同思路），
+    // 不再用 repeating-linear-gradient——Chromium 对超宽元素渐变远端不绘制（同网格线问题）
+    bands.style.width=(state.numDays*dw)+"px"; bands.style.background="none"; bands.innerHTML="";
     var frag=document.createDocumentFragment();
     for(var x=0;x<state.numDays;x++){
       var ds=addDays(state.viewStart,x);
+      if(weekday(ds)>=5){ var wb=document.createElement("div"); wb.className="band weekend"; wb.style.left=(x*dw)+"px"; wb.style.width=dw+"px"; frag.appendChild(wb); }
       if(ds===TODAY){ var tb=document.createElement("div"); tb.className="band today"; tb.style.left=(x*dw)+"px"; tb.style.width=dw+"px"; frag.appendChild(tb); }
       var prev=x>0?parse(addDays(state.viewStart,x-1)):null, cur=parse(ds);
       if(prev && prev.getUTCMonth()!==cur.getUTCMonth()){ var mb=document.createElement("div"); mb.className="band mstart"; mb.style.left=(x*dw-1)+"px"; frag.appendChild(mb); }
@@ -476,7 +477,6 @@
       var meta=document.createElement("span"); meta.className="meta"; meta.textContent=(a.type||"")+((a.type&&count)?" · "+count+"条":(count?count+"条":""));
       label.appendChild(dot); label.appendChild(nm); label.appendChild(meta);
       var track=document.createElement("div"); track.className="track"; track.style.width=totalW+"px"; track.dataset.act=a.id;
-      track.appendChild((function(){var g=document.createElement("div"); g.className="gridlines"; return g;})());
       blks.forEach(function(b){
         var per=perDays(b);
         occurrences(b, state.viewStart, viewEnd()).forEach(function(os){
@@ -509,8 +509,17 @@
   }
   function renderRange(){ document.getElementById("rangeLabel").textContent=state.viewStart+"  →  "+viewEnd();
     document.getElementById("rFrom").value=state.viewStart; document.getElementById("rTo").value=viewEnd(); }
+  // 左列固定：同步 translateX(scrollLeft)。在滚动事件里直接改样式（不经过 rAF），与滚动同帧绘制、无滞后抖动；
+  //   任意滚动距离都生效——CSS sticky 在超大画布下会被 Chromium 限制只钉约一个视口宽（实测 13 个月到一半就松），故改用 translate
+  function pinLeftCol(){
+    var sx=canvasWrap.scrollLeft;
+    var c=canvasWrap.querySelector(".corner");
+    if(c) c.style.transform="translateX("+sx+"px)";
+    var ls=canvasWrap.querySelectorAll(".row .label");
+    for(var i=0;i<ls.length;i++) ls[i].style.transform="translateX("+sx+"px)";
+  }
   function renderAll(){ document.documentElement.style.setProperty("--dayw",state.dayWidth+"px");
-    renderHead(); renderBands(); renderRows(); renderRange(); repositionPop(); saveDraft(); }
+    renderHead(); renderBands(); renderRows(); renderRange(); pinLeftCol(); repositionPop(); saveDraft(); }
 
   /* ---------- 新建（空白拖拽，需真正拖过≥1天才创建，防误触） ---------- */
   function attachCreate(track, a){
@@ -772,12 +781,13 @@
   document.getElementById("zoom").addEventListener("input",function(e){
     state.dayWidth=+e.target.value; document.documentElement.style.setProperty("--dayw",state.dayWidth+"px");
     if(zoomRaf) return; zoomRaf=1;
-    requestAnimationFrame(function(){ zoomRaf=0; renderHead(); renderBands(); renderRows(); repositionPop(); });
+    requestAnimationFrame(function(){ zoomRaf=0; renderHead(); renderBands(); renderRows(); pinLeftCol(); repositionPop(); });
   });
   document.getElementById("export").addEventListener("click", exportExcel);
   document.getElementById("tplBtn").addEventListener("click", downloadTemplate);
   var fxRaf=0;
   canvasWrap.addEventListener("scroll", function(){
+    pinLeftCol();                                   // 同步固定左列，不排队
     if(!fxRaf){ fxRaf=1; requestAnimationFrame(function(){ fxRaf=0; repositionPop(); }); }
   });
   document.addEventListener("keydown",function(e){
@@ -1251,7 +1261,7 @@
   renderAll();
   renderTable();
   // 视图锚定今天：打开页面即滚动到今天并居中，随后重新固定左列
-  requestAnimationFrame(function(){ requestAnimationFrame(function(){ scrollToToday(); }); });
+  requestAnimationFrame(function(){ requestAnimationFrame(function(){ scrollToToday(); pinLeftCol(); }); });
 })();
 </script>
 </body>
